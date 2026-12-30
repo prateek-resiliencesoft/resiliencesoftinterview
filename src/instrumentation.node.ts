@@ -4,6 +4,7 @@
  */
 import { startLangfuseTracing } from "@/lib/ai/otel";
 import { startReportSweeper } from "@/lib/report-sweeper";
+import { startApplicationWorker } from "@/server/batch-applications";
 
 try {
   startLangfuseTracing();
@@ -13,4 +14,9 @@ try {
 
 if (process.env.DISABLE_REPORT_SWEEPER !== "1") {
   startReportSweeper();
+}
+
+// Career-site applications waiting for their interview link.
+if (process.env.DISABLE_APPLICATION_WORKER !== "1") {
+  startApplicationWorker();
 }

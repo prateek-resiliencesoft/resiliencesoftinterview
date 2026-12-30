@@ -33,6 +33,7 @@ const RESULT_SCOPES: ApiKeyScope[] = [
   "interviews:read",
   "transcripts:read",
   "invites:write",
+  "batches:read",
 ];
 const OTHER_SCOPES: ApiKeyScope[] = ["interviews:write", "forms:read", "applications:read", "applications:write", "*"];
 const DEFAULT_SCOPES: ApiKeyScope[] = ["sessions:read", "results:read", "candidates:read", "interviews:read"];

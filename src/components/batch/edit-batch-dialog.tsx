@@ -14,6 +14,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
+import type { CareersSettings } from "@/lib/batch-careers";
 import { AI_TONES, FOLLOW_UP_DEPTHS, LANGUAGES } from "@/lib/constants";
 import { useToast } from "@/hooks/use-toast";
 import { trpc } from "@/lib/trpc/client";
@@ -34,17 +35,22 @@ export type EditableBatchSettings = {
   followUpDepth?: "LIGHT" | "MODERATE" | "DEEP";
   antiCheatingEnabled?: boolean;
   headMovementDetectionEnabled?: boolean;
+  defaultCountryCode?: string;
+  careers?: Partial<CareersSettings>;
 };
 
 type Props = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  batchId: string;
+  /** Not needed in create mode. */
+  batchId?: string;
   name: string;
   /** When set, dialog also edits these settings (detail page). List can pass name-only. */
   settings?: EditableBatchSettings | null;
-  /** name = rename only; full = name + settings. */
-  mode?: "name" | "full";
+  /** name = rename only; full = name + settings; create = new job role without CVs. */
+  mode?: "name" | "full" | "create";
+  /** Project for a new batch (create mode). */
+  projectId?: string;
   onSaved?: () => void;
 };
 
@@ -55,6 +61,7 @@ export function EditBatchDialog({
   name: initialName,
   settings: initialSettings,
   mode = "full",
+  projectId,
   onSaved,
 }: Props) {
   const { toast } = useToast();
@@ -74,8 +81,11 @@ export function EditBatchDialog({
   const [antiCheatingEnabled, setAntiCheating] = useState(!!initialSettings?.antiCheatingEnabled);
   const [headMovementDetectionEnabled, setHeadMove] = useState(!!initialSettings?.headMovementDetectionEnabled);
 
+  const [careers, setCareers] = useState<CareersForm>(() => careersForm(initialSettings));
+
   useEffect(() => {
     if (!open) return;
+    setCareers(careersForm(initialSettings));
     setName(initialName);
     setRoleDescription(initialSettings?.roleDescription ?? "");
     setJobDescription(initialSettings?.jobDescription ?? "");
@@ -95,13 +105,24 @@ export function EditBatchDialog({
   const update = trpc.batch.update.useMutation({
     onSuccess: () => {
       void utils.batch.list.invalidate();
-      void utils.batch.getById.invalidate({ id: batchId });
+      if (batchId) void utils.batch.getById.invalidate({ id: batchId });
       toast({ title: "Batch updated" });
       onOpenChange(false);
       onSaved?.();
     },
     onError: (e) => toast({ title: "Could not update batch", description: e.message, variant: "destructive" }),
   });
+
+  const create = trpc.batch.create.useMutation({
+    onSuccess: () => {
+      void utils.batch.list.invalidate();
+      toast({ title: "Job role created" });
+      onOpenChange(false);
+      onSaved?.();
+    },
+    onError: (e) => toast({ title: "Could not create the job role", description: e.message, variant: "destructive" }),
+  });
+  const saving = update.isLoading || create.isLoading;
 
   const save = () => {
     const trimmed = name.trim();
@@ -110,43 +131,52 @@ export function EditBatchDialog({
       return;
     }
     if (mode === "name") {
-      update.mutate({ batchId, name: trimmed });
+      if (batchId) update.mutate({ batchId, name: trimmed });
       return;
     }
     if (!roleDescription.trim()) {
       toast({ title: "Role description required", variant: "destructive" });
       return;
     }
-    update.mutate({
-      batchId,
-      name: trimmed,
-      settings: {
-        roleDescription: roleDescription.trim(),
-        jobDescription: jobDescription.trim() || undefined,
-        durationMinutes,
-        language,
-        interviewType,
-        chatEnabled,
-        voiceEnabled,
-        videoEnabled: voiceEnabled && videoEnabled,
-        aiTone,
-        aiGender,
-        followUpDepth,
-        antiCheatingEnabled,
-        headMovementDetectionEnabled: antiCheatingEnabled && headMovementDetectionEnabled,
+    const { countryCode, skills, closesOn, linkExpiryDays, ...rest } = careers;
+    const settings = {
+      roleDescription: roleDescription.trim(),
+      jobDescription: jobDescription.trim() || undefined,
+      durationMinutes,
+      language,
+      interviewType,
+      chatEnabled,
+      voiceEnabled,
+      videoEnabled: voiceEnabled && videoEnabled,
+      aiTone,
+      aiGender,
+      followUpDepth,
+      antiCheatingEnabled,
+      headMovementDetectionEnabled: antiCheatingEnabled && headMovementDetectionEnabled,
+      defaultCountryCode: countryCode.trim() || undefined,
+      careers: {
+        ...rest,
+        skills: skills.split(",").map((x) => x.trim()).filter(Boolean).slice(0, 30),
+        // The whole chosen day is still open.
+        closesAt: closesOn ? new Date(`${closesOn}T23:59:59`).toISOString() : null,
+        linkExpiryDays: Math.min(90, Math.max(1, linkExpiryDays || 7)),
       },
-    });
+    };
+    if (mode === "create") create.mutate({ projectId, name: trimmed, settings });
+    else if (batchId) update.mutate({ batchId, name: trimmed, settings });
   };
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>{mode === "name" ? "Rename batch" : "Edit batch"}</DialogTitle>
+          <DialogTitle>{mode === "name" ? "Rename batch" : mode === "create" ? "New job role" : "Edit batch"}</DialogTitle>
           <DialogDescription>
             {mode === "name"
               ? "Change how this batch appears in the list."
-              : "Name and defaults for new candidates in this batch. Interviews already generated are not rewritten."}
+              : mode === "create"
+                ? "A batch with no candidates yet. Your career site adds them through the API."
+                : "Name and defaults for new candidates in this batch. Interviews already generated are not rewritten."}
           </DialogDescription>
         </DialogHeader>
 
@@ -168,7 +198,7 @@ export function EditBatchDialog({
             />
           </div>
 
-          {mode === "full" && (
+          {mode !== "name" && (
             <>
               <div className="space-y-1.5">
                 <Label htmlFor="batch-role">Role description</Label>
@@ -291,17 +321,18 @@ export function EditBatchDialog({
                   disabled={!antiCheatingEnabled}
                 />
               </div>
+              <CareersFields value={careers} onChange={(patch) => setCareers((c) => ({ ...c, ...patch }))} />
             </>
           )}
         </div>
 
         <DialogFooter>
-          <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={update.isLoading}>
+          <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={saving}>
             Cancel
           </Button>
-          <Button type="button" onClick={save} disabled={update.isLoading}>
-            {update.isLoading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
-            Save
+          <Button type="button" onClick={save} disabled={saving}>
+            {saving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
+            {mode === "create" ? "Create" : "Save"}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -324,6 +355,96 @@ function ToggleRow({
     <div className="flex items-center justify-between gap-3">
       <Label className={disabled ? "text-muted-foreground" : undefined}>{label}</Label>
       <Switch checked={checked} onCheckedChange={onChange} disabled={disabled} />
+    </div>
+  );
+}
+
+type CareersForm = {
+  published: boolean;
+  closed: boolean;
+  resumeRequired: boolean;
+  jobTitle: string;
+  location: string;
+  employmentType: string;
+  experience: string;
+  skills: string;
+  closesOn: string;
+  linkExpiryDays: number;
+  countryCode: string;
+};
+
+function careersForm(settings?: EditableBatchSettings | null): CareersForm {
+  const c = settings?.careers ?? {};
+  const closes = c.closesAt ? new Date(c.closesAt) : null;
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return {
+    published: !!c.published,
+    closed: !!c.closed,
+    resumeRequired: c.resumeRequired !== false,
+    jobTitle: c.jobTitle ?? "",
+    location: c.location ?? "",
+    employmentType: c.employmentType ?? "",
+    experience: c.experience ?? "",
+    skills: (c.skills ?? []).join(", "),
+    closesOn:
+      closes && !Number.isNaN(closes.getTime())
+        ? `${closes.getFullYear()}-${pad(closes.getMonth() + 1)}-${pad(closes.getDate())}`
+        : "",
+    linkExpiryDays: c.linkExpiryDays ?? 7,
+    countryCode: settings?.defaultCountryCode ?? "+91",
+  };
+}
+
+function CareersFields({ value, onChange }: { value: CareersForm; onChange: (patch: Partial<CareersForm>) => void }) {
+  const text = (key: "jobTitle" | "location" | "employmentType" | "experience" | "skills", label: string, placeholder: string) => (
+    <div className="space-y-1.5">
+      <Label htmlFor={`careers-${key}`}>{label}</Label>
+      <Input
+        id={`careers-${key}`}
+        value={value[key]}
+        placeholder={placeholder}
+        maxLength={key === "skills" ? 600 : 60}
+        onChange={(e) => onChange({ [key]: e.target.value })}
+      />
+    </div>
+  );
+  return (
+    <div className="space-y-3 rounded-lg border p-3">
+      <div>
+        <p className="text-sm font-medium">Career site</p>
+        <p className="text-xs text-muted-foreground">Sent to your website by the batches API.</p>
+      </div>
+      <ToggleRow label="Show on careers page" checked={value.published} onChange={(published) => onChange({ published })} />
+      <div className="grid grid-cols-2 gap-3">
+        {text("jobTitle", "Job title", "Uses the batch name")}
+        {text("location", "Location", "e.g. Indore")}
+        {text("employmentType", "Employment type", "e.g. Full time")}
+        {text("experience", "Experience", "e.g. 1-3 years")}
+      </div>
+      {text("skills", "Skills (comma separated)", "Flutter, Dart, REST APIs")}
+      <div className="grid grid-cols-3 gap-3">
+        <div className="space-y-1.5">
+          <Label htmlFor="careers-closes">Last date to apply</Label>
+          <Input id="careers-closes" type="date" value={value.closesOn} onChange={(e) => onChange({ closesOn: e.target.value })} />
+        </div>
+        <div className="space-y-1.5">
+          <Label htmlFor="careers-expiry">Link valid (days)</Label>
+          <Input
+            id="careers-expiry"
+            type="number"
+            min={1}
+            max={90}
+            value={value.linkExpiryDays}
+            onChange={(e) => onChange({ linkExpiryDays: Number(e.target.value) })}
+          />
+        </div>
+        <div className="space-y-1.5">
+          <Label htmlFor="careers-cc">Country code</Label>
+          <Input id="careers-cc" maxLength={4} value={value.countryCode} onChange={(e) => onChange({ countryCode: e.target.value })} />
+        </div>
+      </div>
+      <ToggleRow label="Resume required" checked={value.resumeRequired} onChange={(resumeRequired) => onChange({ resumeRequired })} />
+      <ToggleRow label="Stop taking applications" checked={value.closed} onChange={(closed) => onChange({ closed })} />
     </div>
   );
 }

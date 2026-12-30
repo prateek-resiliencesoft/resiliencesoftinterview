@@ -19,8 +19,12 @@ async function fetchWithRetry(url: RequestInfo | URL, init?: RequestInit): Promi
   let lastError: unknown;
   for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
     try {
-      return await fetch(url, init);
+      // Next.js caches fetch() in GET route handlers by default. A database read must never be
+      // cached: it served stale rows (and could keep accepting a revoked API key).
+      return await fetch(url, { cache: "no-store", ...init });
     } catch (err) {
+      // Next's "this route is dynamic" signal during build: pass it on, don't retry.
+      if ((err as { digest?: string }).digest === "DYNAMIC_SERVER_USAGE") throw err;
       lastError = err;
       if (attempt < MAX_RETRIES) await new Promise((r) => setTimeout(r, BASE_DELAY_MS * 2 ** attempt));
     }

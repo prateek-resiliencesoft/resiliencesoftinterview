@@ -32,6 +32,7 @@ export default function BatchesPage() {
   const utils = trpc.useUtils();
   const batches = trpc.batch.list.useQuery({ projectId: currentProject?.id }, { enabled: !!currentProject?.id });
   const [edit, setEdit] = useState<EditTarget | null>(null);
+  const [creating, setCreating] = useState(false);
 
   const deleteBatch = trpc.batch.delete.useMutation({
     onSuccess: async () => {
@@ -48,12 +49,17 @@ export default function BatchesPage() {
           <h1 className="text-3xl font-bold">Batches</h1>
           <p className="text-muted-foreground">Bulk interviews generated from candidate CVs.</p>
         </div>
-        <Button asChild>
-          <Link href="/interviews/new?tab=bulk">
-            <Plus className="mr-2 h-4 w-4" />
-            New batch
-          </Link>
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button variant="outline" onClick={() => setCreating(true)} disabled={!currentProject?.id}>
+            New job role
+          </Button>
+          <Button asChild>
+            <Link href="/interviews/new?tab=bulk">
+              <Plus className="mr-2 h-4 w-4" />
+              New batch
+            </Link>
+          </Button>
+        </div>
       </div>
 
       {batches.isLoading ? (
@@ -172,6 +178,10 @@ export default function BatchesPage() {
             );
           })}
         </div>
+      )}
+
+      {creating && (
+        <EditBatchDialog open onOpenChange={setCreating} name="" mode="create" projectId={currentProject?.id} />
       )}
 
       {edit && (

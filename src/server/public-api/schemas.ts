@@ -162,3 +162,109 @@ export const Invite = z.object({
 export const listOf = <T extends z.ZodType>(item: T) =>
   z.object({ data: z.array(item), next_cursor: z.string().nullable() });
 export const one = <T extends z.ZodType>(item: T) => z.object({ data: item });
+
+/* ---------------- Batches (job roles) and applications ---------------- */
+
+export const APPLICATION_STATUSES = ["received", "interview_created", "whatsapp_sent", "failed", "completed"] as const;
+export const JOB_STATUSES = ["open", "closed", "expired"] as const;
+
+export const BatchParams = z.object({ id: z.string().uuid().describe("Batch id (UUID), from `GET /batches`.") });
+export const ApplicationParams = z.object({
+  id: z.string().uuid().describe("Batch id (UUID)."),
+  applicationId: z.string().uuid().describe("Application id returned when the candidate applied."),
+});
+
+export const ListBatchesQuery = z.object({
+  status: z.enum(JOB_STATUSES).optional().describe("Only openings with this status."),
+  published: z.enum(["true", "false"]).optional().describe("`true`: only openings marked to show on the careers page."),
+  q: z.string().trim().max(100).optional().describe("Search in batch name, job title and skills, e.g. flutter."),
+  ...ListMeta,
+});
+
+export const ListApplicationsQuery = z.object({
+  email: z.string().email().optional().describe("Only the application with this email."),
+  external_id: z.string().max(200).optional().describe("Only the application with your own reference id."),
+  ...ListMeta,
+});
+
+const ResumeJson = z.object({
+  filename: z.string().min(1).max(200).describe("Original file name, e.g. resume.pdf."),
+  content_base64: z.string().min(1).describe("File bytes, base64 encoded. Max 10 MB."),
+});
+
+export const ApplyBody = z.object({
+  name: z.string().max(200).describe("Candidate full name."),
+  email: z.string().max(254).describe("Candidate email."),
+  phone: z
+    .string()
+    .max(30)
+    .describe("Mobile with country code, e.g. +919876543210. A 10-digit number gets the batch's default country code."),
+  experience_years: z.coerce.number().min(0).max(60).optional().describe("Total years of experience."),
+  cover_note: z.string().max(4000).optional().describe("Anything else the candidate wrote."),
+  external_id: z.string().max(200).optional().describe("Your own reference id for this application."),
+  resume: ResumeJson.optional().describe(
+    "CV. In multipart requests send the file as `resume`. PDF, DOCX, TXT, PNG, JPG or WEBP. Required unless the batch has `resume_required: false`.",
+  ),
+});
+
+/** Bulk items are checked one by one, so a bad item fails alone. */
+export const BulkApplyBody = z.object({
+  candidates: z.array(ApplyBody.partial()).min(1).max(50).describe("1 to 50 candidates. name, email and phone are required on each."),
+});
+
+export const JobOpening = z.object({
+  id: z.string().uuid(),
+  name: z.string().describe("Batch name in the dashboard."),
+  job_title: z.string(),
+  role: z.string().nullable().describe("Role description used to build the interview."),
+  job_description: z.string().nullable(),
+  location: z.string().nullable(),
+  employment_type: z.string().nullable(),
+  experience: z.string().nullable().describe("Experience asked for, e.g. 1-3 years."),
+  skills: z.array(z.string()),
+  interview_type: z.string(),
+  duration_minutes: z.number(),
+  language: z.string(),
+  published: z.boolean(),
+  status: z.enum(JOB_STATUSES),
+  closes_at: z.string().nullable(),
+  link_expiry_days: z.number(),
+  resume_required: z.boolean(),
+  apply_url: z.string(),
+  created_at: z.string(),
+  updated_at: z.string().nullable(),
+});
+
+const ChannelDelivery = z.object({ status: z.string(), sent_at: z.string().nullable() });
+
+export const Application = z.object({
+  id: z.string().uuid(),
+  batch_id: z.string().uuid(),
+  external_id: z.string().nullable(),
+  name: z.string(),
+  email: z.string(),
+  phone: z.string(),
+  status: z.enum(APPLICATION_STATUSES),
+  candidate_id: z.string().uuid().nullable(),
+  interview_id: z.string().uuid().nullable(),
+  interview_url: z.string().nullable().describe("The candidate's personal interview link, once created."),
+  interview_expires_at: z.string().nullable(),
+  whatsapp: ChannelDelivery.nullable(),
+  email_delivery: ChannelDelivery.nullable(),
+  error: z.string().nullable().describe("Last processing or sending problem."),
+  created_at: z.string(),
+  updated_at: z.string(),
+});
+
+export const BulkResult = z.object({
+  data: z.array(
+    z.object({
+      index: z.number().int(),
+      ok: z.boolean(),
+      application: Application.nullable(),
+      error: z.object({ code: z.string(), message: z.string(), details: z.unknown().optional() }).nullable(),
+    }),
+  ),
+  accepted: z.number().int(),
+  rejected: z.number().int(),
+});

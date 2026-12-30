@@ -41,6 +41,15 @@ function parameters(e: EndpointDef): Json[] {
 
 const errorRef = (name: string) => ({ $ref: `#/components/responses/${name}` });
 
+/** Same fields as the JSON body, with `resume` sent as a file part. */
+function multipartSchema(body: z.ZodObject): Json {
+  const schema = toSchema(body, "input") as { properties?: Record<string, Json> };
+  return {
+    ...schema,
+    properties: { ...schema.properties, resume: { type: "string", format: "binary", description: "CV file, max 10 MB." } },
+  };
+}
+
 export function operationFor(e: EndpointDef): Json {
   return {
     operationId: e.id,
@@ -59,6 +68,7 @@ export function operationFor(e: EndpointDef): Json {
                 schema: toSchema(e.body, "input"),
                 ...(e.bodyExample !== undefined ? { example: e.bodyExample } : {}),
               },
+              ...(e.upload ? { "multipart/form-data": { schema: multipartSchema(e.body) } } : {}),
             },
           },
         }
@@ -72,6 +82,7 @@ export function operationFor(e: EndpointDef): Json {
       "401": errorRef("Unauthorized"),
       "403": errorRef("Forbidden"),
       ...(e.params ? { "404": errorRef("NotFound") } : {}),
+      ...(e.tag === "Applications" && e.method === "POST" ? { "409": errorRef("Conflict") } : {}),
       "429": errorRef("RateLimited"),
       "500": errorRef("InternalError"),
     },
@@ -85,6 +96,8 @@ export const RESULTS_API_TAGS = [
   { name: "Interviews", description: "Interview templates and publishing." },
   { name: "Candidates", description: "Invited candidates and invite links." },
   { name: "Invites", description: "Invite a candidate to an interview." },
+  { name: "Batches", description: "Job openings (batches) for your careers page." },
+  { name: "Applications", description: "Career-site applications: interview link and WhatsApp are automatic." },
 ];
 
 export function buildOpenApiSpec(origin?: string): Json {
@@ -120,7 +133,7 @@ export function buildOpenApiSpec(origin?: string): Json {
     info: {
       ...legacy.info,
       title: "ResilienceSoft Interview API",
-      description: `Read interview sessions, results and transcripts, and invite candidates, from your own website or backend.
+      description: `Read interview sessions, results and transcripts, invite candidates, and take job applications from your own website or backend.
 
 **Authentication:** create a key under **API** in the dashboard and send it as \`Authorization: Bearer rsi_live_…\`. Keys belong to one organization and only see its data. Call the API from your server, never from browser code.
 
@@ -151,6 +164,7 @@ export function buildOpenApiSpec(origin?: string): Json {
         Unauthorized: errorResponse("Missing, wrong, expired or revoked API key.", "UNAUTHORIZED", "Invalid or revoked API key."),
         Forbidden: errorResponse("The key does not have the needed scope.", "FORBIDDEN", 'This API key lacks the "results:read" permission.'),
         NotFound: errorResponse("Not found in this key's organization.", "NOT_FOUND", "Session not found"),
+        Conflict: errorResponse("The request cannot be applied now, e.g. a duplicate application.", "DUPLICATE_APPLICATION", "This email or phone has already applied for this job."),
         RateLimited: errorResponse("Too many requests. Wait for `Retry-After` seconds.", "RATE_LIMITED", "Too many requests. Retry after 42s."),
         InternalError: errorResponse("Unexpected server error.", "INTERNAL_ERROR", "Unexpected server error"),
       },
