@@ -5,6 +5,7 @@ import { ResizableDescription } from "@/components/batch/resizable-description";
 import { AskAiButton } from "@/components/assistant/ask-ai-button";
 import { useColumnResize } from "@/hooks/use-column-resize";
 import { BulkCvGenerator, FlagsPopover } from "@/components/batch/bulk-cv-generator";
+import { CareerApplications } from "@/components/batch/career-applications";
 import { EditBatchDialog } from "@/components/batch/edit-batch-dialog";
 import { SendInvitesDialog } from "@/components/batch/send-invites-dialog";
 import { ExtendExpiryDialog } from "@/components/candidates/extend-expiry-dialog";
@@ -557,6 +558,8 @@ export default function BatchDetailPage() {
           );
         })}
       </div>
+
+      <CareerApplications batchId={b.id} canEdit={b.canEdit} />
 
       {b.canEdit && (
         <Card>

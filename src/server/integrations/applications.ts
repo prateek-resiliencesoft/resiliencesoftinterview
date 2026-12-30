@@ -101,7 +101,7 @@ function setNested(target: ParsedSubmission, rawKey: string, value: unknown) {
 }
 
 /** Read the body, refusing as soon as it passes `max` bytes (Content-Length is not trusted). */
-async function readBodyCapped(request: Request, max: number, message: string): Promise<Uint8Array<ArrayBuffer>> {
+export async function readBodyCapped(request: Request, max: number, message: string): Promise<Uint8Array<ArrayBuffer>> {
   const declared = Number(request.headers.get("content-length") || "0");
   if (declared > max) throw new SubmissionError("PAYLOAD_TOO_LARGE", message, 413);
   if (!request.body) return new Uint8Array(0);

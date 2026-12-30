@@ -5,6 +5,15 @@
 import type { z } from "zod";
 import type { ApiKeyScope } from "@/lib/api-scopes";
 import {
+  Application,
+  ApplicationParams,
+  ApplyBody,
+  BatchParams,
+  BulkApplyBody,
+  BulkResult,
+  JobOpening,
+  ListApplicationsQuery,
+  ListBatchesQuery,
   Candidate,
   CreateInviteBody,
   IdParams,
@@ -27,19 +36,28 @@ export type EndpointId =
   | "getTranscript"
   | "listInterviews"
   | "listCandidates"
-  | "createInvite";
+  | "createInvite"
+  | "listBatches"
+  | "getBatch"
+  | "applyToBatch"
+  | "applyToBatchBulk"
+  | "listBatchCandidates"
+  | "getBatchCandidate"
+  | "retryBatchCandidate";
 
 export type EndpointDef = {
   id: EndpointId;
   method: "GET" | "POST";
   path: string;
-  tag: "Sessions" | "Results" | "Transcripts" | "Interviews" | "Candidates" | "Invites";
+  tag: "Sessions" | "Results" | "Transcripts" | "Interviews" | "Candidates" | "Invites" | "Batches" | "Applications";
   summary: string;
   description: string;
   scope: ApiKeyScope;
   params?: z.ZodObject;
   query?: z.ZodObject;
   body?: z.ZodObject;
+  /** Body may be multipart/form-data with a `resume` file, or JSON with base64. */
+  upload?: boolean;
   response: z.ZodType;
   componentName: string;
   successStatus: 200 | 201;
@@ -72,6 +90,71 @@ const exampleSession = {
   started_at: "2026-11-10T09:00:00.000Z",
   completed_at: "2026-11-10T09:21:00.000Z",
   created_at: "2026-11-10T08:59:41.000Z",
+};
+
+const BID = "c7d8e9f0-1a2b-4c3d-8e4f-5a6b7c8d9e0f";
+const AID = "d1e2f3a4-b5c6-4d7e-8f90-a1b2c3d4e5f6";
+
+const exampleOpening = {
+  id: BID,
+  name: "Flutter Developer",
+  job_title: "Flutter Developer",
+  role: "Flutter developer building cross-platform mobile apps",
+  job_description: "You will build and maintain our Android and iOS apps.",
+  location: "Indore",
+  employment_type: "Full time",
+  experience: "1-3 years",
+  skills: ["Flutter", "Dart", "REST APIs"],
+  interview_type: "technical",
+  duration_minutes: 20,
+  language: "en",
+  published: true,
+  status: "open",
+  closes_at: "2027-01-31T18:30:00.000Z",
+  link_expiry_days: 7,
+  resume_required: true,
+  apply_url: `https://your-host.example/api/v1/batches/${BID}/candidates`,
+  created_at: "2026-12-20T10:00:00.000Z",
+  updated_at: "2026-12-20T10:00:00.000Z",
+};
+
+const exampleApplication = {
+  id: AID,
+  batch_id: BID,
+  external_id: "career-1042",
+  name: "Example Candidate",
+  email: "candidate@example.com",
+  phone: "+919876543210",
+  status: "whatsapp_sent",
+  candidate_id: CID,
+  interview_id: IID,
+  interview_url: "https://your-host.example/i/invite/abc123def456",
+  interview_expires_at: "2027-01-06T10:00:00.000Z",
+  whatsapp: { status: "sent", sent_at: "2026-12-30T10:01:10.000Z" },
+  email_delivery: null,
+  error: null,
+  created_at: "2026-12-30T10:00:00.000Z",
+  updated_at: "2026-12-30T10:01:10.000Z",
+};
+
+const exampleReceived = {
+  ...exampleApplication,
+  status: "received",
+  candidate_id: null,
+  interview_id: null,
+  interview_url: null,
+  interview_expires_at: null,
+  whatsapp: null,
+  updated_at: exampleApplication.created_at,
+};
+
+const applyExample = {
+  name: "Example Candidate",
+  email: "candidate@example.com",
+  phone: "+919876543210",
+  experience_years: 2,
+  external_id: "career-1042",
+  resume: { filename: "resume.pdf", content_base64: "JVBERi0xLjQK..." },
 };
 
 export const ENDPOINTS: EndpointDef[] = [
@@ -267,6 +350,134 @@ export const ENDPOINTS: EndpointDef[] = [
       },
     },
     mcpTool: "invite_candidate",
+  },
+  {
+    id: "listBatches",
+    method: "GET",
+    path: "/batches",
+    paramExamples: { status: "open", published: "true", q: "flutter", limit: 20 },
+    tag: "Batches",
+    summary: "List batches (job roles)",
+    description:
+      "Every batch of your organization as a job opening, newest first: title, role, job description, experience, skills and closing date. Use `published=true&status=open` to fill a careers page, or list all to let an admin pick a batch for a job on your own site.",
+    scope: "batches:read",
+    query: ListBatchesQuery,
+    response: listOf(JobOpening),
+    componentName: "JobOpening",
+    successStatus: 200,
+    example: { data: [exampleOpening], next_cursor: null },
+  },
+  {
+    id: "getBatch",
+    method: "GET",
+    path: "/batches/{id}",
+    paramExamples: { id: BID },
+    tag: "Batches",
+    summary: "Get a batch",
+    description: "One job opening.",
+    scope: "batches:read",
+    params: BatchParams,
+    response: one(JobOpening),
+    componentName: "JobOpening",
+    successStatus: 200,
+    example: { data: exampleOpening },
+  },
+  {
+    id: "applyToBatch",
+    method: "POST",
+    path: "/batches/{id}/candidates",
+    paramExamples: { id: BID },
+    tag: "Applications",
+    summary: "Add a candidate (apply)",
+    description:
+      "Send one application from your careers page. Answers right away with status `received`; the interview is then built from the resume and the link is sent to the candidate on WhatsApp (and email if your organization set it up). This really messages the candidate. Send JSON, or multipart/form-data with the CV as `resume`. The same email or phone cannot apply twice to one batch (409 `DUPLICATE_APPLICATION`); a `failed` application can be sent again. A closed or expired batch answers 409 `JOB_CLOSED`.",
+    scope: "applications:write",
+    params: BatchParams,
+    body: ApplyBody,
+    upload: true,
+    bodyExample: applyExample,
+    response: one(Application),
+    componentName: "Application",
+    successStatus: 201,
+    example: { data: exampleReceived },
+  },
+  {
+    id: "applyToBatchBulk",
+    method: "POST",
+    path: "/batches/{id}/candidates/bulk",
+    paramExamples: { id: BID },
+    tag: "Applications",
+    summary: "Add candidates in bulk",
+    description:
+      "Up to 50 applications in one JSON request (max 30 MB in total). Each one succeeds or fails on its own; check `data[].ok`.",
+    scope: "applications:write",
+    params: BatchParams,
+    body: BulkApplyBody,
+    bodyExample: { candidates: [applyExample] },
+    response: BulkResult,
+    componentName: "BulkResult",
+    successStatus: 200,
+    example: {
+      data: [
+        { index: 0, ok: true, application: exampleReceived, error: null },
+        {
+          index: 1,
+          ok: false,
+          application: null,
+          error: { code: "BAD_REQUEST", message: "Some fields are not valid", details: { phone: "Include the country code, e.g. +919876543210." } },
+        },
+      ],
+      accepted: 1,
+      rejected: 1,
+    },
+  },
+  {
+    id: "listBatchCandidates",
+    method: "GET",
+    path: "/batches/{id}/candidates",
+    paramExamples: { id: BID, limit: 20 },
+    tag: "Applications",
+    summary: "List applications of a batch",
+    description: "Applications sent through the API to this batch, newest first, with interview and WhatsApp status.",
+    scope: "applications:read",
+    params: BatchParams,
+    query: ListApplicationsQuery,
+    response: listOf(Application),
+    componentName: "Application",
+    successStatus: 200,
+    example: { data: [exampleApplication], next_cursor: null },
+  },
+  {
+    id: "getBatchCandidate",
+    method: "GET",
+    path: "/batches/{id}/candidates/{applicationId}",
+    paramExamples: { id: BID, applicationId: AID },
+    tag: "Applications",
+    summary: "Get application status",
+    description:
+      "One application. `status` is `received` (being prepared), `interview_created` (link ready, WhatsApp not sent yet or it failed), `whatsapp_sent`, `failed` (no interview could be created) or `completed` (interview finished). `whatsapp_sent` means the provider accepted the message, not that it was read.",
+    scope: "applications:read",
+    params: ApplicationParams,
+    response: one(Application),
+    componentName: "Application",
+    successStatus: 200,
+    example: { data: exampleApplication },
+  },
+  {
+    id: "retryBatchCandidate",
+    method: "POST",
+    path: "/batches/{id}/candidates/{applicationId}/retry",
+    paramExamples: { id: BID, applicationId: AID },
+    tag: "Applications",
+    summary: "Retry a failed application",
+    description:
+      "Queues a `failed` application again, or sends WhatsApp again when the interview exists but the message did not go out. Anything else answers 409 `NOTHING_TO_RETRY`.",
+    scope: "applications:write",
+    params: ApplicationParams,
+    response: one(Application),
+    componentName: "Application",
+    successStatus: 200,
+    example: { data: exampleReceived },
   },
 ];
 
