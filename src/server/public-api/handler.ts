@@ -4,6 +4,7 @@
  * consistent JSON errors.
  */
 import { apiError, withApiKey, type ApiKeyAuth } from "@/lib/api-key-auth";
+import { isCareersKey } from "@/lib/api-scopes";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import type { z } from "zod";
 import { endpointById, type EndpointDef, type EndpointId } from "./endpoints";
@@ -13,6 +14,7 @@ import type { UploadedFile } from "./batches";
 import { readBodyCapped, SubmissionError } from "@/server/integrations/applications";
 import { ApiProblem, type ApiCtx } from "./service";
 import { publicOrigin } from "./origin";
+import { isBrowserEndpoint, isCrossOrigin, withCors } from "./cors";
 
 type Input = { params?: Record<string, string>; query?: unknown; body?: unknown; file?: UploadedFile };
 
@@ -107,8 +109,15 @@ export function ctxFor(auth: ApiKeyAuth, request: Request): ApiCtx {
 /** Build a Next.js handler for one endpoint. */
 export function routeHandler(id: EndpointId) {
   const e = endpointById(id);
-  return async (request: Request, route?: { params?: Promise<Record<string, string>> | Record<string, string> }) =>
-    withApiKey(request, e.scope, async (auth) => {
+  return async (request: Request, route?: { params?: Promise<Record<string, string>> | Record<string, string> }) => {
+    const res = await withApiKey(request, e.scope, async (auth) => {
+      if (isBrowserEndpoint(id) && isCrossOrigin(request) && !isCareersKey(auth.scopes)) {
+        return apiError(
+          "FORBIDDEN",
+          'Browser code exposes the API key. Use a key with only "batches:read" and "applications:write".',
+          403,
+        );
+      }
       const rawParams = (await route?.params) ?? {};
       const params = e.params ? e.params.safeParse(rawParams) : null;
       if (params && !params.success) return apiError("NOT_FOUND", "Not found", 404);
@@ -144,4 +153,6 @@ export function routeHandler(id: EndpointId) {
         return problemResponse(err);
       }
     });
+    return isBrowserEndpoint(id) ? withCors(res) : res;
+  };
 }

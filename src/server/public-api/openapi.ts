@@ -135,7 +135,7 @@ export function buildOpenApiSpec(origin?: string): Json {
       title: "ResilienceSoft Interview API",
       description: `Read interview sessions, results and transcripts, invite candidates, and take job applications from your own website or backend.
 
-**Authentication:** create a key under **API** in the dashboard and send it as \`Authorization: Bearer rsi_live_…\`. Keys belong to one organization and only see its data. Call the API from your server, never from browser code.
+**Authentication:** create a key under **API** in the dashboard and send it as \`Authorization: Bearer rsi_live_…\`. Keys belong to one organization and only see its data. Call the API from your server. The one exception is a careers page: listing batches, getting a batch and adding a candidate also work from browser code, only with a key limited to \`batches:read\` and \`applications:write\`. Visitors can see that key.
 
 **Errors** always look like \`{ "error": { "code": "NOT_FOUND", "message": "…" } }\`.
 
