@@ -10,6 +10,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useToast } from "@/hooks/use-toast";
+import { CAREERS_KEY_SCOPES, isCareersKey } from "@/lib/api-scopes";
 import { trpc } from "@/lib/trpc/client";
 import { Ban, Copy, ExternalLink, Loader2, RefreshCw, Trash2 } from "lucide-react";
 import Link from "next/link";
@@ -18,6 +19,7 @@ import { useState } from "react";
 const SCOPES = [
   { id: "*", label: "Full access" },
   { id: "forms:read", label: "Read forms" },
+  { id: "batches:read", label: "Read batches (job roles)" },
   { id: "applications:write", label: "Submit applications" },
   { id: "applications:read", label: "Read applications & results" },
   { id: "interviews:read", label: "Read interviews" },
@@ -80,6 +82,10 @@ export default function ApiKeysPage() {
           </div>
           <div className="space-y-1">
             <Label>Permissions</Label>
+            <div className="flex flex-wrap items-center gap-2 pb-1">
+              <Button type="button" size="sm" variant={isCareersKey(scopes) ? "default" : "outline"} onClick={() => setScopes(CAREERS_KEY_SCOPES as Scope[])}>Careers page key</Button>
+              <span className="text-xs text-muted-foreground">Lists jobs and submits applications only. Use this if your website calls the API from the browser.</span>
+            </div>
             <div className="flex flex-wrap gap-2">
               {SCOPES.map((s) => (
                 <button key={s.id} type="button" onClick={() => toggleScope(s.id)} className={`rounded-full border px-3 py-1 text-xs ${scopes.includes(s.id) ? "border-primary bg-primary text-primary-foreground" : ""}`}>{s.label}</button>
