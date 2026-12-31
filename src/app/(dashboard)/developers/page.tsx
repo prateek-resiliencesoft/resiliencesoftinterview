@@ -19,7 +19,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useToast } from "@/hooks/use-toast";
-import { API_KEY_SCOPE_LABELS, type ApiKeyScope } from "@/lib/api-scopes";
+import { API_KEY_SCOPE_LABELS, CAREERS_KEY_SCOPES, isCareersKey, type ApiKeyScope } from "@/lib/api-scopes";
 import { trpc } from "@/lib/trpc/client";
 import { cn } from "@/lib/utils";
 import { ExternalLink, Loader2 } from "lucide-react";
@@ -394,6 +394,10 @@ export default function DevelopersPage() {
             </div>
             <div className="space-y-2">
               <Label>Access</Label>
+              <Button type="button" size="sm" variant={isCareersKey(scopes) ? "default" : "outline"} onClick={() => setScopes(CAREERS_KEY_SCOPES)}>
+                Careers page key
+              </Button>
+              <p className="text-[11px] text-muted-foreground">Lists jobs and submits applications only. Use it if your website calls the API from the browser.</p>
               <div className="grid gap-2">
                 {RESULT_SCOPES.map((s) => (
                   <label key={s} className="flex items-center gap-2 text-sm">

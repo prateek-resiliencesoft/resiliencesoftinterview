@@ -47,6 +47,8 @@ export function effectiveScopes(scopes: string[] | null | undefined, keyPrefix: 
   return s;
 }
 
+export const CAREERS_KEY_SCOPES: ApiKeyScope[] = ["batches:read", "applications:write"];
+
 /**
  * A careers-page key: list jobs and submit applications, nothing else. It may
  * sit in browser code, so "write implies read" never applies to it: visitors

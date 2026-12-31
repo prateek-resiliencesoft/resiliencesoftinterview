@@ -114,7 +114,7 @@ export function routeHandler(id: EndpointId) {
       if (isBrowserEndpoint(id) && isCrossOrigin(request) && !isCareersKey(auth.scopes)) {
         return apiError(
           "FORBIDDEN",
-          'Browser code exposes the API key. Use a key with only "batches:read" and "applications:write".',
+          `Browser code exposes the API key. Use a key with only "batches:read" and "applications:write" (the "Careers page key" choice). This key has: ${(auth.scopes ?? []).join(", ")}.`,
           403,
         );
       }
