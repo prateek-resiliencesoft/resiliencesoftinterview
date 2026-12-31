@@ -215,3 +215,16 @@ describe("server-side filters keep the old client semantics", () => {
     assert.deepEqual(filterAndSortInterviews(ivs, { round: 1 }, new Set()).map((r) => r.id), ["a"]);
   });
 });
+
+it("sessions rows show where the candidate came from and the batch name", () => {
+  const lookup = { batchNames: new Map([["b1", "QA Batch"]]), apiCandidateIds: new Set(["c-api"]) };
+  const row = (id: string, extra: object = {}) =>
+    toCandidateRow({ id, name: "A", email: null, createdAt: "2026-12-01T00:00:00Z", session: null, ...extra }, lookup);
+  assert.equal(row("c-api", { batchId: "b1" }).source, "api");
+  assert.equal(row("c-api", { batchId: "b1" }).batchName, "QA Batch");
+  assert.equal(row("c2", { notes: "Applied via API (Careers)" }).source, "api");
+  assert.equal(row("c3", { notes: "Applied via hosted form (Careers)" }).source, "form");
+  assert.equal(row("c4").source, "invite");
+  assert.equal(row("c4").batchName, null);
+  assert.equal(filterAndSortAllSessions([row("c4"), row("c5", { batchId: "b1" })], { search: "qa batch" }, new Set()).length, 1);
+});
