@@ -6,6 +6,7 @@ import { listDurationSeconds } from "@/lib/session-activity";
 import { LIVE_POLL_MS } from "@/lib/live-poll";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import {
+    sourceName,
   formatDate,
   formatDuration,
   formatRoundExport,
@@ -127,6 +128,7 @@ const COLUMNS: ColumnDef[] = [
     alwaysVisible: true,
   },
   { key: "role", label: "Role", sortKey: "role", defaultVisible: true },
+  { key: "batch", label: "Batch", sortKey: "batch", defaultVisible: true },
   { key: "name", label: "Name", sortKey: "name", defaultVisible: true },
   { key: "email", label: "Email", sortKey: "email", defaultVisible: true },
   { key: "phone", label: "Phone", sortKey: "phone", defaultVisible: false },
@@ -317,14 +319,6 @@ export default function CandidatesPage() {
         return label;
     }
   }, [isZh]);
-  const sourceLabel = useCallback((source: "walkin" | "candidate") =>
-    source === "walkin"
-      ? isZh
-        ? "现场"
-        : "Walk-in"
-      : isZh
-        ? "邀请"
-        : "Invited", [isZh]);
 
   // ── State ──
   const [searchQuery, setSearchQuery] = useState("");
@@ -641,6 +635,9 @@ export default function CandidatesPage() {
           case "role":
             record[col.label] = row.jobRole;
             break;
+          case "batch":
+            record[col.label] = row.batchName || "";
+            break;
           case "name":
             record[col.label] = row.name || "";
             break;
@@ -697,7 +694,7 @@ export default function CandidatesPage() {
                 : "";
             break;
           case "source":
-            record[col.label] = sourceLabel(row.type);
+            record[col.label] = sourceName(row.source, isZh);
             break;
           case "status":
             record[col.label] = statusLabel(row);
@@ -743,7 +740,6 @@ export default function CandidatesPage() {
     isZh,
     listQuery,
     r2CandidateIds,
-    sourceLabel,
     statusLabel,
     toast,
     utils,
@@ -757,6 +753,12 @@ export default function CandidatesPage() {
     const hasSession = !!session && status !== "Not Started";
 
     switch (key) {
+      case "batch":
+        return (
+          <span className="block max-w-[220px] truncate" title={row.batchName ?? undefined}>
+            {row.batchName || "-"}
+          </span>
+        );
       case "role":
         return (
           <span className="max-w-[160px] truncate font-medium" title={row.jobRole}>
@@ -853,17 +855,15 @@ export default function CandidatesPage() {
           </span>
         );
       case "source":
-        return row.type === "walkin" ? (
-          <Badge variant="secondary" className="whitespace-nowrap text-xs">
-            {sourceLabel("walkin")}
+        return row.source === "invite" || row.source === "walkin" ? (
+          <Badge
+            variant={row.source === "walkin" ? "secondary" : "outline"}
+            className={cn("whitespace-nowrap text-xs", row.source === "invite" && "border-transparent bg-primary/5 text-primary")}
+          >
+            {sourceName(row.source, isZh)}
           </Badge>
         ) : (
-          <Badge
-            variant="outline"
-            className="whitespace-nowrap border-transparent bg-primary/5 text-xs text-primary"
-          >
-            {sourceLabel("candidate")}
-          </Badge>
+          <Badge className="whitespace-nowrap text-xs">{sourceName(row.source, isZh)}</Badge>
         );
       case "status": {
         // Round 2 filter → show live-panel status, not Round 1 session labels.

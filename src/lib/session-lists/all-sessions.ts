@@ -16,6 +16,27 @@ import { isLinkExpired } from "@/lib/session-link";
 import { candidateMatchesRound, type RoundFilterValue } from "@/lib/round-two/round-filter";
 import { compareSortValues } from "@/lib/list-paging";
 
+/** How a candidate reached us. "api": applied from a website through the public API. */
+export type CandidateSource = "invite" | "api" | "form";
+export type RowSource = CandidateSource | "walkin";
+
+export function sourceName(source: RowSource, isZh = false): string {
+  const names: Record<RowSource, [string, string]> = {
+    invite: ["Invited", "邀请"],
+    api: ["API", "API"],
+    form: ["Form", "表单"],
+    walkin: ["Walk-in", "现场"],
+  };
+  return names[source][isZh ? 1 : 0];
+}
+
+/** Career-site applications are stored per candidate; form applications say so in their notes. */
+function candidateSource(c: any, apiCandidateIds: ReadonlySet<string>): CandidateSource {
+  if (apiCandidateIds.has(c.id) || c.notes?.startsWith("Applied via API (")) return "api";
+  if (c.notes?.startsWith("Applied via hosted form (")) return "form";
+  return "invite";
+}
+
 export type CandidateRow = {
   type: "candidate";
   id: string;
@@ -41,6 +62,9 @@ export type CandidateRow = {
   interviewTitle: string;
   interviewId: string;
   jobRole: string;
+  source: CandidateSource;
+  batchId: string | null;
+  batchName: string | null;
 };
 
 export type WalkInRow = {
@@ -52,6 +76,9 @@ export type WalkInRow = {
   interviewTitle: string;
   interviewId: string;
   jobRole: string;
+  source: "walkin";
+  batchId: null;
+  batchName: null;
 };
 
 export type UnifiedRow = CandidateRow | WalkInRow;
@@ -59,6 +86,7 @@ export type UnifiedRow = CandidateRow | WalkInRow;
 export type SortKey =
   | "interview"
   | "role"
+  | "batch"
   | "name"
   | "email"
   | "phone"
@@ -204,6 +232,8 @@ export function getSortValue(
       return row.interviewTitle.toLowerCase();
     case "role":
       return row.jobRole.toLowerCase();
+    case "batch":
+      return (row.batchName ?? "").toLowerCase();
     case "name":
       return (row.name ?? "").toLowerCase();
     case "email":
@@ -241,7 +271,7 @@ export function getSortValue(
         ? new Date(row.session.completedAt).getTime()
         : -1;
     case "source":
-      return row.type === "walkin" ? "Walk-in" : "Invited";
+      return sourceName(row.source);
     case "status":
       return getSessionStatus(row);
     case "round":
@@ -259,7 +289,7 @@ export function getSortValue(
 }
 
 export const ALL_SESSIONS_SORT_KEYS = [
-  "interview", "role", "name", "email", "phone", "gender", "birthday", "education", "school", "major",
+  "interview", "role", "batch", "name", "email", "phone", "gender", "birthday", "education", "school", "major",
   "gradYear", "experience", "notes", "score", "duration", "started", "finished", "source", "status",
   "round", "decision", "link", "followup", "created", "recent",
 ] as const;
@@ -281,7 +311,10 @@ function jobRoleOf(interview: any): string {
 }
 
 /** Raw candidate.listAll candidate row → table row. */
-export function toCandidateRow(c: any): CandidateRow {
+export function toCandidateRow(
+  c: any,
+  lookup: { batchNames?: ReadonlyMap<string, string>; apiCandidateIds?: ReadonlySet<string> } = {},
+): CandidateRow {
   return {
     type: "candidate" as const,
     id: c.id,
@@ -307,6 +340,9 @@ export function toCandidateRow(c: any): CandidateRow {
     interviewTitle: cleanInterviewTitle(c.interview?.title) || "-",
     interviewId: c.interview?.id ?? c.interviewId,
     jobRole: jobRoleOf(c.interview),
+    source: candidateSource(c, lookup.apiCandidateIds ?? new Set()),
+    batchId: c.batchId ?? null,
+    batchName: (c.batchId && lookup.batchNames?.get(c.batchId)) || null,
   };
 }
 
@@ -321,6 +357,9 @@ export function toWalkInRow(s: any): WalkInRow {
     interviewTitle: cleanInterviewTitle(s.interview?.title) || "-",
     interviewId: s.interview?.id ?? s.interviewId,
     jobRole: jobRoleOf(s.interview),
+    source: "walkin",
+    batchId: null,
+    batchName: null,
   };
 }
 
@@ -349,7 +388,8 @@ export function filterAndSortAllSessions(
         (row.email?.toLowerCase().includes(search) ?? false) ||
         (row.name?.toLowerCase().includes(search) ?? false) ||
         row.interviewTitle.toLowerCase().includes(search) ||
-        row.jobRole.toLowerCase().includes(search),
+        row.jobRole.toLowerCase().includes(search) ||
+        (row.batchName?.toLowerCase().includes(search) ?? false),
     );
   }
 

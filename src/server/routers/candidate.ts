@@ -31,6 +31,7 @@ import {
   WALKIN_SESSION_LIST,
   WALKIN_SESSION_LIST_ALL,
 } from "@/lib/session-list-select";
+import { LIST_SCAN_CAP } from "@/lib/list-paging";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { pathBelongsToOrganization } from "@/lib/tenant-storage";
 import { TRPCError } from "@trpc/server";
@@ -861,8 +862,19 @@ export const candidateRouter = router({
       const r2CandidateIds = new Set(
         needsRounds ? (await loadRoundMeta(ctx.supabase, projectIds)).r2CandidateIds : [],
       );
+      const [{ data: batches }, { data: applications }] = await Promise.all([
+        ctx.supabase.from("interview_batches").select("id, name").in("projectId", projectIds),
+        ctx.supabase
+          .from("batch_applications")
+          .select("candidateId")
+          .in("organizationId", orgIds)
+          .not("candidateId", "is", null)
+          .limit(LIST_SCAN_CAP),
+      ]);
+      const batchNames = new Map<string, string>((batches ?? []).map((b: { id: string; name: string }) => [b.id, b.name]));
+      const apiCandidateIds = new Set<string>((applications ?? []).map((a: { candidateId: string }) => a.candidateId));
       const allRows: AllSessionsRow[] = [
-        ...scanned.candidates.map(toCandidateRow),
+        ...scanned.candidates.map((c) => toCandidateRow(c, { batchNames, apiCandidateIds })),
         ...scanned.walkInSessions.map(toWalkInRow),
       ];
       const filtered = filterAndSortAllSessions(
