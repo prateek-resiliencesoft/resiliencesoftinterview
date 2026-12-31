@@ -1,5 +1,5 @@
 import { checkRateLimit } from "@/lib/api-rate-limit";
-import { API_KEY_SCOPES, effectiveScopes, hashApiKey, keyHasScope, parseBearerKey, type ApiKeyScope } from "@/lib/api-keys";
+import { API_KEY_SCOPES, effectiveScopes, hashApiKey, isCareersKey, keyHasScope, parseBearerKey, type ApiKeyScope } from "@/lib/api-keys";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { getUserById } from "@/lib/users";
 import { filterAccessibleProjectIds } from "@/server/trpc";
@@ -25,6 +25,8 @@ const READ_SCOPES = API_KEY_SCOPES.filter((s) => s.endsWith(":read"));
 
 /** Downgrade a key to what a VIEWER (or a paused org) may do: reads only. */
 export function readOnlyScopes(scopes: string[]): string[] {
+  // A careers key never gains "read applications" by being downgraded.
+  if (isCareersKey(scopes)) return ["batches:read"];
   const out = new Set<string>();
   for (const s of scopes) {
     if (s === "*") for (const r of READ_SCOPES) out.add(r);

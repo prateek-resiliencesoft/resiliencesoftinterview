@@ -47,10 +47,25 @@ export function effectiveScopes(scopes: string[] | null | undefined, keyPrefix: 
   return s;
 }
 
+/**
+ * A careers-page key: list jobs and submit applications, nothing else. It may
+ * sit in browser code, so "write implies read" never applies to it: visitors
+ * must not be able to read other applicants' details with it.
+ */
+export function isCareersKey(scopes: string[] | null | undefined): boolean {
+  return (
+    !!scopes &&
+    scopes.includes("batches:read") &&
+    scopes.includes("applications:write") &&
+    scopes.every((s) => s === "batches:read" || s === "applications:write")
+  );
+}
+
 export function keyHasScope(scopes: string[] | null | undefined, needed: ApiKeyScope): boolean {
   const s = scopes && scopes.length ? scopes : ["*"];
   if (s.includes("*")) return true;
   if (s.includes(needed)) return true;
+  if (isCareersKey(s)) return false;
   // write implies read for the same resource
   const [res, act] = needed.split(":");
   return act === "read" && s.includes(`${res}:write`);

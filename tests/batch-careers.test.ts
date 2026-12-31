@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { isCareersKey, keyHasScope } from "../src/lib/api-scopes";
+import { isCrossOrigin } from "../src/server/public-api/cors";
 import { applicationStatus, internationalPhone, jobStatus, toJobOpening } from "../src/lib/batch-careers";
 
 const batch = {
@@ -37,5 +39,27 @@ describe("careers batches", () => {
     assert.equal(applicationStatus("PROCESSING"), "received");
     assert.equal(applicationStatus("WHATSAPP_SENT"), "whatsapp_sent");
     assert.equal(applicationStatus("WHATSAPP_SENT", "COMPLETED"), "completed");
+  });
+});
+
+describe("careers page browser access", () => {
+  const from = (origin: string) =>
+    new Request("https://app.example.test/api/v1/batches", { headers: { origin, host: "app.example.test" } });
+
+  it("treats only other websites as cross-origin", () => {
+    assert.equal(isCrossOrigin(from("http://localhost:4200")), true);
+    assert.equal(isCrossOrigin(from("https://app.example.test")), false);
+  });
+
+  it("allows only the careers key in a browser", () => {
+    assert.equal(isCareersKey(["batches:read", "applications:write"]), true);
+    assert.equal(isCareersKey(["batches:read", "applications:write", "applications:read"]), false);
+    assert.equal(isCareersKey(["*"]), false);
+  });
+
+  it("never lets a careers key read applicants", () => {
+    assert.equal(keyHasScope(["batches:read", "applications:write"], "applications:read"), false);
+    assert.equal(keyHasScope(["batches:read", "applications:write"], "applications:write"), true);
+    assert.equal(keyHasScope(["applications:write"], "applications:read"), true);
   });
 });
